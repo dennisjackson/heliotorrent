@@ -48,7 +48,7 @@ mod tests {
             tls_key: None,
             logs: vec![LogConfig {
                 name: "test_log".to_string(),
-                log_url: "https://tuscolo2025h2.skylight.geomys.org/".to_string(),
+                log_url: "https://tuscolo2027h1.skylight.geomys.org/".to_string(),
             }],
         };
         (

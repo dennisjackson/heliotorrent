@@ -23,9 +23,7 @@ use tower_http::services::ServeDir;
 use tracing::{debug, error, info, instrument, warn};
 
 use axum_server::tls_rustls::RustlsConfig;
-use rustls_pemfile::{certs, private_key};
-use std::io::BufReader;
-use tokio_rustls::rustls::{self};
+use tokio_rustls::rustls;
 
 const GIT_COMMIT: &str = match option_env!("GIT_COMMIT") {
     Some(commit) => commit,
@@ -191,20 +189,29 @@ async fn launch_proxy(config: Config) -> Result<(), Box<dyn std::error::Error>> 
             rustls::crypto::aws_lc_rs::default_provider()
                 .install_default()
                 .unwrap();
-            let certs = {
-                let cert_file = &mut BufReader::new(std::fs::File::open(cert_path)?);
-                certs(cert_file).collect::<Result<Vec<_>, _>>()?
-            };
-            let key = {
-                let key_file = &mut BufReader::new(std::fs::File::open(key_path)?);
-                private_key(key_file)?.ok_or("No private key found in key file")?
-            };
 
-            let tls_config = rustls::ServerConfig::builder()
-                .with_no_client_auth()
-                .with_single_cert(certs, key)?;
+            let tls_config = RustlsConfig::from_pem_file(&cert_path, &key_path).await?;
 
-            let tls_config = RustlsConfig::from_config(Arc::new(tls_config));
+            // Reload TLS certificates daily so renewed certs are picked up
+            let reload_config = tls_config.clone();
+            let reload_cert = cert_path.clone();
+            let reload_key = key_path.clone();
+            tokio::spawn(async move {
+                let mut interval =
+                    tokio::time::interval(std::time::Duration::from_secs(86_400));
+                interval.tick().await; // skip the immediate first tick
+                loop {
+                    interval.tick().await;
+                    info!("Reloading TLS certificates");
+                    match reload_config
+                        .reload_from_pem_file(&reload_cert, &reload_key)
+                        .await
+                    {
+                        Ok(()) => info!("TLS certificates reloaded successfully"),
+                        Err(e) => error!("Failed to reload TLS certificates: {}", e),
+                    }
+                }
+            });
 
             let https_server = axum_server::bind_rustls(https_addr, tls_config)
                 .serve(app.clone().into_make_service());
