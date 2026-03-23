@@ -110,7 +110,9 @@ def log_loop(
             )
             start_index, stop_index = missing_ranges.pop(0)
             logging.debug(f"Processing range {start_index} to {stop_index}")
-            tl.download_tiles(start_index, stop_index)
+            if not tl.download_tiles(start_index, stop_index):
+                logging.warning(f"Skipping torrent creation for range {start_index}-{stop_index} due to download failure")
+                continue
             tl.make_torrents([(start_index, stop_index)])
             if delete_tiles:
                 tl.delete_tiles(start_index, stop_index)

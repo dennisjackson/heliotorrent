@@ -251,13 +251,13 @@ class TileLog:
             "--input-file=-",
             "--no-clobber",
             "--retry-connrefused",
-            "--retry-on-http-error=*,'!404'",
+            "--retry-on-http-error=*,!404",
             f"--directory-prefix={self.tiles_dir}",
             "--force-directories",
             "--no-host-directories",
-            "--compression=gzip,zstd,identity",
+            # "--compression=gzip,zstd,identity",
             "--verbose" if log_level is logging.DEBUG else "--quiet",
-            f'--user-agent="{self.user_agent}"',
+            f'--user-agent={self.user_agent}',
             f"--cut-dirs={nested_dir_count}",
             "--tcp-fastopen",
             "--max-threads=5",
@@ -270,10 +270,16 @@ class TileLog:
         logging.debug(
             f"Identified {len(tiles)} new tiles between {start_index} and {stop_index}"
         )
-        run_scraper((command, tiles))
-        logging.debug(
-            f"Fetched all tiles between entries {start_index} and {stop_index}"
-        )
+        success = run_scraper((command, tiles))
+        if success:
+            logging.debug(
+                f"Fetched all tiles between entries {start_index} and {stop_index}"
+            )
+        else:
+            logging.warning(
+                f"Failed to fetch tiles between entries {start_index} and {stop_index}"
+            )
+        return success
 
     # Functions for creating torrent files
 
@@ -489,16 +495,20 @@ class TileLog:
                 stop_index,
                 stop_index,
                 level_start=0,
-                level_end=1,
+                level_end=2,
                 partials_req=False,
             )
         )
         all_tile_paths = data_tile_paths + hash_tile_paths
 
+        not_found = 0
         for tile_path in all_tile_paths:
             full_path = os.path.join(self.storage_dir, tile_path)
             if os.path.exists(full_path):
                 os.remove(full_path)
                 logging.debug(f"Deleted tile: {full_path}")
             else:
-                logging.warning(f"Tile not found, skipping deleting: {full_path}")
+                logging.debug(f"Tile not found, skipping deleting: {full_path}")
+                not_found += 1
+        if not_found > 0:
+            logging.warning(f"{not_found} tiles not found when deleting range {start_index}-{stop_index}")

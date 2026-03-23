@@ -178,8 +178,8 @@ def create_torrent_file(
     missing_files = [p for p in paths if not os.path.exists(p)]
     if missing_files:
         for path in missing_files:
-            logging.info(f"Missing file: {path}")
-        logging.error(f"Missing files for torrent {name}")
+            logging.debug(f"Missing file: {path}")
+        logging.error(f"Missing {len(missing_files)} files for torrent {name}")
         return None
 
     # Create and write torrent
@@ -194,7 +194,7 @@ def create_torrent_file(
     torrent.name = name
 
     try:
-        torrent.generate(threads=1)
+        torrent.generate(threads=2)
         torrent.write(out_path, validate=False)
         logging.debug(
             f"Wrote {out_path} with content size {humanize.naturalsize(torrent.size)}"
@@ -219,12 +219,15 @@ def get_torrent_file_info(torrent_path: str) -> Optional[Tuple[str, int]]:
     return (t.infohash, t.size)
 
 
-def run_scraper(paired_input: Tuple[List[str], List[str]]) -> None:
+def run_scraper(paired_input: Tuple[List[str], List[str]]) -> bool:
     """
     Run an external command with the given input.
 
     Args:
         paired_input: Tuple of (command, input_list)
+
+    Returns:
+        True if the command succeeded, False otherwise
     """
     command, input_list = paired_input
     logging.debug(
@@ -246,6 +249,7 @@ def run_scraper(paired_input: Tuple[List[str], List[str]]) -> None:
             stderr_text = result.stderr.decode("utf-8", errors="replace")
             for line in stderr_text.splitlines():
                 logging.warning(f"Command stderr: {line}")
+        return True
     except subprocess.CalledProcessError as e:
         logging.error(f"Error running {' '.join(command)}: {e.returncode}")
         # Log any stderr output from the failed command
@@ -253,3 +257,4 @@ def run_scraper(paired_input: Tuple[List[str], List[str]]) -> None:
             stderr_text = e.stderr.decode("utf-8", errors="replace")
             for line in stderr_text.splitlines():
                 logging.error(f"Command stderr: {line}")
+        return False
